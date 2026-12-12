@@ -383,6 +383,14 @@ struct VocaList: View {
         }
       }
     }
+    // 하단 배너 광고 (입력 중에는 숨김)
+    .safeAreaInset(edge: .bottom) {
+      if !isAdding {
+        BannerAdView()
+          .frame(width: 320, height: 50)
+          .frame(maxWidth: .infinity)
+      }
+    }
   }
   
   func toggleSelection(for id: UUID) {
