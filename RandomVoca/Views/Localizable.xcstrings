@@ -287,76 +287,6 @@
         }
       }
     },
-    "Apple 계정과 연동된 모든 단어 그룹 및 단어 정보가 삭제됩니다.\n삭제 후에는 복구가 불가능합니다." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "All word groups and words linked to your Apple Account will be deleted.\nThis cannot be undone."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Apple アカウントに連携されたすべての単語グループと単語が削除されます。\n削除後は復元できません。"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "与 Apple 账户关联的所有单词组和单词都将被删除。\n删除后无法恢复。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "與 Apple 帳號連結的所有單字群組與單字都將被刪除。\n刪除後無法復原。"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se eliminarán todos los grupos de palabras y palabras vinculados a tu cuenta de Apple.\nEsta acción no se puede deshacer."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tous les groupes de mots et les mots associés à votre compte Apple seront supprimés.\nCette action est irréversible."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Alle mit deinem Apple Account verknüpften Wortgruppen und Wörter werden gelöscht.\nDies kann nicht rückgängig gemacht werden."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Todos os grupos de palavras e palavras vinculados à sua Conta Apple serão apagados.\nNão será possível recuperá-los."
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tất cả nhóm từ và từ vựng liên kết với Tài khoản Apple sẽ bị xóa.\nKhông thể khôi phục sau khi xóa."
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Semua grup kata dan kata yang terhubung dengan Akun Apple Anda akan dihapus.\nTindakan ini tidak dapat dibatalkan."
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "กลุ่มคำศัพท์และคำศัพท์ทั้งหมดที่เชื่อมกับบัญชี Apple จะถูกลบ\nไม่สามารถกู้คืนได้หลังจากลบ"
-          }
-        }
-      }
-    },
     "Apple 계정에 기존 데이터가 있습니다" : {
       "localizations" : {
         "en" : {
@@ -3585,6 +3515,76 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "無法刪除帳號。請再試一次。"
+          }
+        }
+      }
+    },
+    "Apple 계정 연결은 삭제되고, 단어장은 이 기기에 남습니다.\n계정 삭제는 되돌릴 수 없습니다." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Verknüpfung mit deinem Apple-Account wird gelöscht. Deine Wortlisten bleiben auf diesem Gerät.\nDas Löschen des Kontos kann nicht rückgängig gemacht werden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Apple account link will be deleted, and your word lists stay on this device.\nAccount deletion can’t be undone."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se eliminará el vínculo con tu cuenta de Apple y tus listas de palabras permanecerán en este dispositivo.\nLa eliminación de la cuenta no se puede deshacer."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le lien avec votre compte Apple sera supprimé et vos listes de mots resteront sur cet appareil.\nLa suppression du compte est irréversible."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tautan akun Apple akan dihapus, dan daftar kata Anda tetap ada di perangkat ini.\nPenghapusan akun tidak dapat dibatalkan."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appleアカウントの連携は削除され、単語帳はこの端末に残ります。\nアカウントの削除は元に戻せません。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O vínculo com sua conta Apple será excluído e suas listas de palavras permanecerão neste dispositivo.\nA exclusão da conta não pode ser desfeita."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "การเชื่อมต่อกับบัญชี Apple จะถูกลบ ส่วนชุดคำศัพท์จะยังอยู่ในอุปกรณ์นี้\nการลบบัญชีไม่สามารถย้อนกลับได้"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Liên kết với tài khoản Apple sẽ bị xóa, danh sách từ vẫn còn trên thiết bị này.\nKhông thể hoàn tác việc xóa tài khoản."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将删除 Apple 账户关联，单词本会保留在此设备上。\n账户删除后无法撤销。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "將刪除 Apple 帳號連結，單字本會保留在此裝置上。\n帳號刪除後無法復原。"
           }
         }
       }

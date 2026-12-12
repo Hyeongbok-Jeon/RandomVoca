@@ -11,6 +11,13 @@ import AuthenticationServices
 import CryptoKit
 import FirebaseFirestore
 
+/// 탈퇴 중 잠시 보관하는 단어 그룹
+private struct GroupBackup {
+  let id: String
+  let data: [String: Any]
+  let words: [(id: String, data: [String: Any])]
+}
+
 /// 탈퇴 전 Apple 본인 확인
 @MainActor
 final class AppleReauth: NSObject, ASAuthorizationControllerDelegate {
@@ -231,7 +238,7 @@ struct Setting: View {
       }
       Button("취소", role: .cancel) {}
     } message: {
-      Text("Apple 계정과 연동된 모든 단어 그룹 및 단어 정보가 삭제됩니다.\n삭제 후에는 복구가 불가능합니다.")
+      Text("Apple 계정 연결은 삭제되고, 단어장은 이 기기에 남습니다.\n계정 삭제는 되돌릴 수 없습니다.")
     }
     .alert("계정을 삭제하지 못했습니다. 다시 시도해 주세요.", isPresented: $showDeleteFailedAlert) {
       Button("확인", role: .cancel) {}
@@ -288,7 +295,7 @@ struct Setting: View {
     return hashedData.compactMap { String(format: "%02x", $0) }.joined()
   }
   
-  /// 계정 탈퇴: Apple 본인 확인 → 서버 데이터 삭제 → Apple 토큰 해지 → 계정 삭제
+  /// 계정 탈퇴: Apple 본인 확인 → 단어장 보관 → 원래 데이터·계정 삭제 → 익명 계정에 복사
   func deleteAccountAndData() {
     guard let user = Auth.auth().currentUser else { return }
 
@@ -296,6 +303,7 @@ struct Setting: View {
       isDeletingAccount = true
       defer { isDeletingAccount = false }
 
+      var backup: [GroupBackup] = []
       do {
         // 데이터를 지운 뒤 계정 삭제가 거부되지 않도록 먼저 재인증
         let nonce = randomNonceString()
@@ -308,43 +316,103 @@ struct Setting: View {
         let credential = OAuthProvider.credential(providerID: .apple, idToken: idToken, rawNonce: nonce, accessToken: nil)
         try await user.reauthenticate(with: credential)
 
-        try await deleteUserData(uid: user.uid)
+        backup = try await fetchUserData(uid: user.uid)
+        saveLocalBackup(backup) // 중간에 끊기면 다음 실행 때 복구됨
+        try await deleteUserData(backup, uid: user.uid)
 
         if let codeData = apple.authorizationCode,
            let code = String(data: codeData, encoding: .utf8) {
           try? await Auth.auth().revokeToken(withAuthorizationCode: code)
         }
         try await user.delete()
+        isLoggedIn = false
+
+        let anonymous = try await Auth.auth().signInAnonymously()
+        restoreUserData(backup, uid: anonymous.user.uid)
         removeLocalData()
 
         modelData.selectedGroup = nil
-        modelData.groups = []
         modelData.words = []
-        isLoggedIn = false
-        try await Auth.auth().signInAnonymously()
+        modelData.fetchGroups()
       } catch ASAuthorizationError.canceled {
         print("🛑 탈퇴 취소")
       } catch {
         print("❌ 계정 삭제 실패: \(error.localizedDescription)")
+        // 계정이 남아 있으면 지운 데이터를 되돌림
+        if let current = Auth.auth().currentUser, !backup.isEmpty {
+          restoreUserData(backup, uid: current.uid)
+          removeLocalData()
+        }
         showDeleteFailedAlert = true
       }
     }
   }
 
-  private func deleteUserData(uid: String) async throws {
-    let userRef = Firestore.firestore().collection("users").document(uid)
-    let groups = try await userRef.collection("groups").getDocuments(source: .server)
-    for group in groups.documents {
+  private func fetchUserData(uid: String) async throws -> [GroupBackup] {
+    let ref = Firestore.firestore().collection("users").document(uid).collection("groups")
+    var result: [GroupBackup] = []
+    for group in try await ref.getDocuments(source: .server).documents {
       let words = try await group.reference.collection("words").getDocuments(source: .server)
-      for word in words.documents {
-        try await word.reference.delete()
+      result.append(GroupBackup(
+        id: group.documentID,
+        data: group.data(),
+        words: words.documents.map { (id: $0.documentID, data: $0.data()) }
+      ))
+    }
+    return result
+  }
+
+  private func deleteUserData(_ groups: [GroupBackup], uid: String) async throws {
+    let userRef = Firestore.firestore().collection("users").document(uid)
+    for group in groups {
+      let groupRef = userRef.collection("groups").document(group.id)
+      for word in group.words {
+        try await groupRef.collection("words").document(word.id).delete()
       }
-      try await group.reference.delete()
+      try await groupRef.delete()
     }
     try await userRef.delete()
   }
 
-  /// 기기에 남은 예전 데이터가 다시 업로드되지 않도록 삭제
+  /// 오프라인이어도 Firestore가 보관했다가 전송함
+  private func restoreUserData(_ groups: [GroupBackup], uid: String) {
+    let userRef = Firestore.firestore().collection("users").document(uid)
+    userRef.setData(["createdAt": FieldValue.serverTimestamp()])
+    for group in groups {
+      let groupRef = userRef.collection("groups").document(group.id)
+      groupRef.setData(group.data)
+      for word in group.words {
+        groupRef.collection("words").document(word.id).setData(word.data)
+      }
+    }
+  }
+
+  /// 앱 시작 시의 로컬 데이터 업로드가 읽을 수 있는 형식으로 저장
+  private func saveLocalBackup(_ backup: [GroupBackup]) {
+    removeLocalData()
+    var groups: [VocaGroup] = []
+    for item in backup {
+      guard let groupID = UUID(uuidString: item.id) else { continue }
+      groups.append(VocaGroup(id: groupID, name: item.data["name"] as? String ?? ""))
+      let words = item.words.enumerated().map { index, word in
+        Word(
+          id: UUID(uuidString: word.id) ?? UUID(),
+          name: word.data["name"] as? String ?? "",
+          meaning: word.data["meaning"] as? String ?? "",
+          isKnowWord: word.data["isKnowWord"] as? Bool ?? false,
+          knowTime: word.data["knowTime"] as? Double ?? 0,
+          order: word.data["order"] as? Int ?? index
+        )
+      }
+      if let data = try? JSONEncoder().encode(words) {
+        UserDefaults.standard.set(data, forKey: "words_\(groupID.uuidString)")
+      }
+    }
+    if let data = try? JSONEncoder().encode(groups) {
+      UserDefaults.standard.set(data, forKey: "groups")
+    }
+  }
+
   private func removeLocalData() {
     for key in UserDefaults.standard.dictionaryRepresentation().keys
     where key == "groups" || key.hasPrefix("words_") {
