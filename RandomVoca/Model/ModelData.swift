@@ -156,7 +156,11 @@ class ModelData: ObservableObject {
       .collection("groups")
       .document(group.id.uuidString)
 
-    groupRef.delete()
+    // 하위 단어는 그룹 문서를 지워도 남으므로 먼저 삭제
+    groupRef.collection("words").getDocuments { snapshot, _ in
+      snapshot?.documents.forEach { $0.reference.delete() }
+      groupRef.delete()
+    }
     
     groups.removeAll { $0.id == group.id }
     if selectedGroup?.id == group.id {

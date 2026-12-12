@@ -11,6 +11,37 @@ import AuthenticationServices
 import CryptoKit
 import FirebaseFirestore
 
+/// 탈퇴 전 Apple 본인 확인
+@MainActor
+final class AppleReauth: NSObject, ASAuthorizationControllerDelegate {
+  private var continuation: CheckedContinuation<ASAuthorizationAppleIDCredential, Error>?
+
+  func request(hashedNonce: String) async throws -> ASAuthorizationAppleIDCredential {
+    try await withCheckedThrowingContinuation { continuation in
+      self.continuation = continuation
+      let request = ASAuthorizationAppleIDProvider().createRequest()
+      request.nonce = hashedNonce
+      let controller = ASAuthorizationController(authorizationRequests: [request])
+      controller.delegate = self
+      controller.performRequests()
+    }
+  }
+
+  func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
+    if let credential = authorization.credential as? ASAuthorizationAppleIDCredential {
+      continuation?.resume(returning: credential)
+    } else {
+      continuation?.resume(throwing: ASAuthorizationError(.failed))
+    }
+    continuation = nil
+  }
+
+  func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
+    continuation?.resume(throwing: error)
+    continuation = nil
+  }
+}
+
 struct Setting: View {
   @State private var isLoggedIn = false
   @State private var currentNonce: String?
@@ -18,6 +49,10 @@ struct Setting: View {
   @State private var pendingCredential: AuthCredential? = nil
   @State private var showAppleRestoreAlert = false
   @State private var showDeleteConfirmAlert = false
+  @State private var showDeleteFailedAlert = false
+  @State private var isDeletingAccount = false
+  @State private var appleReauth = AppleReauth()
+  @EnvironmentObject var modelData: ModelData
 
   var body: some View {
     NavigationStack {
@@ -34,6 +69,7 @@ struct Setting: View {
             Button("계정 탈퇴", role: .destructive) {
               showDeleteConfirmAlert = true
             }
+            .disabled(isDeletingAccount)
           } else {
             SignInWithAppleButton(.signIn, onRequest: { request in
               let nonce = randomNonceString()
@@ -191,11 +227,14 @@ struct Setting: View {
     }
     .alert("정말로 계정을 삭제하시겠습니까?", isPresented: $showDeleteConfirmAlert) {
       Button("계정 삭제", role: .destructive) {
-        deleteAccountAndCloneToAnonymous()
+        deleteAccountAndData()
       }
       Button("취소", role: .cancel) {}
     } message: {
       Text("Apple 계정과 연동된 모든 단어 그룹 및 단어 정보가 삭제됩니다.\n삭제 후에는 복구가 불가능합니다.")
+    }
+    .alert("계정을 삭제하지 못했습니다. 다시 시도해 주세요.", isPresented: $showDeleteFailedAlert) {
+      Button("확인", role: .cancel) {}
     }
   }
 
@@ -249,27 +288,67 @@ struct Setting: View {
     return hashedData.compactMap { String(format: "%02x", $0) }.joined()
   }
   
-  func deleteAccountAndCloneToAnonymous() {
+  /// 계정 탈퇴: Apple 본인 확인 → 서버 데이터 삭제 → Apple 토큰 해지 → 계정 삭제
+  func deleteAccountAndData() {
     guard let user = Auth.auth().currentUser else { return }
-    let oldUID = user.uid
 
-    user.delete { error in
-      if let error = error {
-        print("❌ 계정 삭제 실패: \(error.localizedDescription)")
-      } else {
-        print("✅ 계정 삭제 완료")
+    Task { @MainActor in
+      isDeletingAccount = true
+      defer { isDeletingAccount = false }
 
-        Auth.auth().signInAnonymously { result, error in
-          guard let newUID = result?.user.uid, error == nil else {
-            print("❌ 익명 로그인 실패: \(error?.localizedDescription ?? "")")
-            return
-          }
-
-          print("✅ 익명 로그인 완료: \(newUID)")
-          cloneData(from: oldUID, to: newUID)
-          isLoggedIn = false
+      do {
+        // 데이터를 지운 뒤 계정 삭제가 거부되지 않도록 먼저 재인증
+        let nonce = randomNonceString()
+        let apple = try await appleReauth.request(hashedNonce: sha256(nonce))
+        guard let tokenData = apple.identityToken,
+              let idToken = String(data: tokenData, encoding: .utf8) else {
+          showDeleteFailedAlert = true
+          return
         }
+        let credential = OAuthProvider.credential(providerID: .apple, idToken: idToken, rawNonce: nonce, accessToken: nil)
+        try await user.reauthenticate(with: credential)
+
+        try await deleteUserData(uid: user.uid)
+
+        if let codeData = apple.authorizationCode,
+           let code = String(data: codeData, encoding: .utf8) {
+          try? await Auth.auth().revokeToken(withAuthorizationCode: code)
+        }
+        try await user.delete()
+        removeLocalData()
+
+        modelData.selectedGroup = nil
+        modelData.groups = []
+        modelData.words = []
+        isLoggedIn = false
+        try await Auth.auth().signInAnonymously()
+      } catch ASAuthorizationError.canceled {
+        print("🛑 탈퇴 취소")
+      } catch {
+        print("❌ 계정 삭제 실패: \(error.localizedDescription)")
+        showDeleteFailedAlert = true
       }
+    }
+  }
+
+  private func deleteUserData(uid: String) async throws {
+    let userRef = Firestore.firestore().collection("users").document(uid)
+    let groups = try await userRef.collection("groups").getDocuments(source: .server)
+    for group in groups.documents {
+      let words = try await group.reference.collection("words").getDocuments(source: .server)
+      for word in words.documents {
+        try await word.reference.delete()
+      }
+      try await group.reference.delete()
+    }
+    try await userRef.delete()
+  }
+
+  /// 기기에 남은 예전 데이터가 다시 업로드되지 않도록 삭제
+  private func removeLocalData() {
+    for key in UserDefaults.standard.dictionaryRepresentation().keys
+    where key == "groups" || key.hasPrefix("words_") {
+      UserDefaults.standard.removeObject(forKey: key)
     }
   }
   
